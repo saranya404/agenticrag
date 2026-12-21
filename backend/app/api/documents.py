@@ -4,6 +4,13 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from app.config import UPLOAD_DIR
 from app.rag.pdf_loader import extract_pages
 
+from app.rag.chunker import chunk_pages
+from app.rag.vector_store import add_chunks, delete_document, semantic_search
+
+from typing import Literal
+from app.rag.bm25_search import bm25_search
+from app.rag.hybrid_search import hybrid_search
+
 router = APIRouter(prefix="/documents", tags=["documents"])
 
 
@@ -30,10 +37,14 @@ async def upload_document(file: UploadFile = File(...)):
             detail="No text found. Scanned PDFs are not supported.",
         )
 
+    chunks = chunk_pages(pages)
+    delete_document(filename)   # remove the old version if this file was uploaded before
+    add_chunks(chunks)
+
     return {
         "document_name": filename,
         "pages_with_text": len(pages),
-        "preview": pages[0]["text"][:200],
+        "chunks_stored": len(chunks),
     }
 
 
@@ -42,3 +53,14 @@ def list_documents():
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     names = sorted(p.name for p in UPLOAD_DIR.glob("*.pdf"))
     return {"documents": names}
+
+@router.get("/search")
+def search_documents(query: str, top_k: int = 5,
+                     mode: Literal["vector", "bm25", "hybrid"] = "hybrid"):
+    if mode == "vector":
+        results = semantic_search(query, top_k)
+    elif mode == "bm25":
+        results = bm25_search(query, top_k)
+    else:
+        results = hybrid_search(query, top_k)
+    return {"query": query, "mode": mode, "results": results}
