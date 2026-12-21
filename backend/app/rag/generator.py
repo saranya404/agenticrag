@@ -6,6 +6,8 @@ from google.genai import types
 from app.config import GEMINI_API_KEY, GEMINI_MODEL
 from app.rag.hybrid_search import hybrid_search
 
+from app.rag.llm import call_gemini
+
 NOT_FOUND_MESSAGE = "I could not find this information in the uploaded documents."
 
 SYSTEM_INSTRUCTION = f"""You are a document assistant.
@@ -30,19 +32,7 @@ def build_prompt(question: str, chunks: list[dict]) -> str:
 
 def generate_answer(question: str, chunks: list[dict]) -> str:
     """Send the prompt to Gemini and return its text answer."""
-    if not GEMINI_API_KEY:
-        raise RuntimeError("GEMINI_API_KEY is not set in the .env file.")
-
-    client = genai.Client(api_key=GEMINI_API_KEY)
-    response = client.models.generate_content(
-        model=GEMINI_MODEL,
-        contents=build_prompt(question, chunks),
-        config=types.GenerateContentConfig(
-            system_instruction=SYSTEM_INSTRUCTION,
-            temperature=0,
-        ),
-    )
-    return (response.text or "").strip()
+    return call_gemini(build_prompt(question, chunks), SYSTEM_INSTRUCTION)
 
 
 def extract_citations(answer: str, chunks: list[dict]) -> list[dict]:
@@ -71,10 +61,8 @@ def extract_citations(answer: str, chunks: list[dict]) -> list[dict]:
     return citations
 
 
-def answer_question(question: str, document_names: list[str] | None = None,
-                    top_k: int = 5) -> dict:
-    """The whole RAG flow: retrieve, generate, attach citations."""
-    chunks = hybrid_search(question, top_k, document_names)
+def finish_answer(question: str, chunks: list[dict]) -> dict:
+    """Generate an answer from already-retrieved chunks and attach citations."""
     if not chunks:
         return {"answer": NOT_FOUND_MESSAGE, "citations": [], "retrieved_context": []}
 
@@ -89,3 +77,10 @@ def answer_question(question: str, document_names: list[str] | None = None,
         "citations": extract_citations(answer, chunks),
         "retrieved_context": contexts,
     }
+
+
+def answer_question(question: str, document_names: list[str] | None = None,
+                    top_k: int = 5) -> dict:
+    """Plain RAG without the agent: retrieve once, then answer."""
+    chunks = hybrid_search(question, top_k, document_names)
+    return finish_answer(question, chunks)
