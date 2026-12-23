@@ -21,3 +21,7 @@ frontend/dist/
 # OS / editor
 .DS_Store
 .vscode/
+
+.deepeval/
+.deepeval_telemetry.txt
+backend/evaluation/golden_dataset_draft.json
