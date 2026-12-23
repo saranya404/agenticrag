@@ -250,5 +250,5 @@ Replace these with questions your sample PDF can answer:
 ### Assistant – Chat with citations
 ![Chat Interface](screenshots/chat.png)
 ![Chat Interface](screenshots/chat2.png)
-![Chat Interface](screenshots/chat3.png)
 ![Chat Interface](screenshots/chat4.png)
+![Chat Interface](screenshots/chat3.png)
