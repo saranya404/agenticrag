@@ -1,0 +1,23 @@
+{
+  "document_name": "rag_test_document.pdf",
+  "test_cases": [
+    {
+      "question": "What branch of computer science aims to create technology capable of executing cognitive functions typically done by people?",
+      "expected_answer": "Artificial intelligence (AI)",
+      "reference_context": "RAG Testing Document: Artificial Intelligence and Data\nSystems\nA sample three-page PDF for testing text extraction, chunking, metadata, semantic search, and BM25\nretrieval.\nPage 1 — Introduction to Artificial Intelligence\nArtificial intelligence (AI) is a field of computer science focused on building systems that perform tasks\nnormally associated with human intelligence. These tasks include understanding language, recognizing\nimages, making predictions, and solving problems. AI systems often learn patterns from data rather than\nrelying only on manually written rules.\nMachine Learning\nMachine learning (ML) is a subset of artificial intelligence. A machine learning model learns relationships\nfrom examples. In supervised learning, the training data contains input features and known target lab",
+      "source_page": 1
+    },
+    {
+      "question": "Why is it beneficial to break down lengthy files into smaller segments during document preparation?",
+      "expected_answer": "It facilitates easier searching and assists the retriever in providing targeted excerpts.",
+      "reference_context": "Page 2 — Retrieval-Augmented Generation\nRetrieval-Augmented Generation (RAG) combines information retrieval with text generation. Instead of\nasking a language model to answer only from its learned parameters, a RAG application first retrieves\nrelevant information from an external knowledge source. The retrieved passages are then included in the\nmodel prompt as context.\nDocument Processing\nA typical document pipeline extracts text from PDF files, divides the text into smaller chunks, and attaches\nmetadata such as the document name and page number. Chunking makes long documents easier to search\nand helps the retriever return focused passages. Chunk size and overlap should be selected according to\nthe document structure and the needs of the application.\nEmbeddings and Vector Search\nAn embeddi",
+      "source_page": 2
+    },
+    {
+      "question": "What type of search method should be utilized when specific technical names or exact terminology are important?",
+      "expected_answer": "BM25",
+      "reference_context": "frequency,\nand document-length normalization. BM25 does not create semantic embeddings. It is useful when exact\nwords, technical terms, names, or identifiers matter. A hybrid retriever can combine BM25 results with\nvector-search results to use both keyword matching and semantic similarity.\nKey terms: RAG, retrieval, chunking, embeddings, ChromaDB, cosine distance, BM25, hybrid search.",
+      "source_page": 2
+    }
+  ]
+}

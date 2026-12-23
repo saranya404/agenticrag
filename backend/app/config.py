@@ -4,7 +4,7 @@ from dotenv import load_dotenv
 load_dotenv()  # reads the .env file into environment variables
 
 from pathlib import Path
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "models/gemini-3.5-flash-lite")
 
 BASE_DIR = Path(__file__).resolve().parent.parent   # the backend/ folder
 UPLOAD_DIR = BASE_DIR / "data" / "uploads"

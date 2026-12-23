@@ -1,0 +1,101 @@
+{
+  "run_at": "2026-12-22T20:05:37.068617+00:00",
+  "document_name": "rag_test_document.pdf",
+  "threshold": 0.5,
+  "summary": {
+    "average_scores": {
+      "answer_relevancy": 1.0,
+      "faithfulness": 1.0,
+      "contextual_precision": 1.0,
+      "contextual_recall": 1.0
+    },
+    "total_cases": 3,
+    "cases_all_passed": 3
+  },
+  "cases": [
+    {
+      "question": "What branch of computer science aims to create technology capable of executing cognitive functions typically done by people?",
+      "expected_answer": "Artificial intelligence (AI)",
+      "actual_answer": "Artificial intelligence (AI) is a field of computer science focused on building systems that perform tasks normally associated with human intelligence [1].",
+      "retrieved_chunks": 5,
+      "metrics": {
+        "answer_relevancy": {
+          "score": 1.0,
+          "passed": true,
+          "reason": "The score is 1.00 because the output directly and accurately addresses the input without containing any irrelevant statements. Excellent work!"
+        },
+        "faithfulness": {
+          "score": 1.0,
+          "passed": true,
+          "reason": "The score is 1.00 because the actual output is completely faithful to the retrieval context with no contradictions found. Great job!"
+        },
+        "contextual_precision": {
+          "score": 1.0,
+          "passed": true,
+          "reason": "The score is 1.00 because the first node in the retrieval contexts successfully identifies the correct branch of computer science as artificial intelligence, and all irrelevant nodes are correctly ranked beneath it."
+        },
+        "contextual_recall": {
+          "score": 1.0,
+          "passed": true,
+          "reason": "The score is 1.00 because all information in the expected output is fully supported by node(s) in the retrieval context, specifically matched with the 1st node!"
+        }
+      }
+    },
+    {
+      "question": "Why is it beneficial to break down lengthy files into smaller segments during document preparation?",
+      "expected_answer": "It facilitates easier searching and assists the retriever in providing targeted excerpts.",
+      "actual_answer": "Dividing long documents into smaller chunks makes them easier to search and helps the retriever return focused passages [1].",
+      "retrieved_chunks": 5,
+      "metrics": {
+        "answer_relevancy": {
+          "score": 1.0,
+          "passed": true,
+          "reason": "The score is 1.00 because the output directly and comprehensively addresses the input without containing any irrelevant statements."
+        },
+        "faithfulness": {
+          "score": 1.0,
+          "passed": true,
+          "reason": "The score is 1.00 because the actual output is completely faithful to the retrieval context with no contradictions found. Great job!"
+        },
+        "contextual_precision": {
+          "score": 1.0,
+          "passed": true,
+          "reason": "The score is 1.00 because the first node in the retrieval contexts is relevant, explaining that \"Chunking makes long documents easier to search and helps the retriever return focused passages,\" while all irrelevant nodes (the second node discussing human review and safety, the third node mentioning chunk metadata and golden datasets, the fourth node discussing BM25 ranking, and the fifth node mentioning chunk size and overlap selection) are correctly ranked lower."
+        },
+        "contextual_recall": {
+          "score": 1.0,
+          "passed": true,
+          "reason": "The score is 1.00 because all sentences in the expected output are fully supported by the 1st node in the retrieval context, ensuring perfect recall!"
+        }
+      }
+    },
+    {
+      "question": "What type of search method should be utilized when specific technical names or exact terminology are important?",
+      "expected_answer": "BM25",
+      "actual_answer": "When exact words, technical terms, names, or identifiers matter, BM25 (a keyword search method) is useful [1][2]. Additionally, a hybrid retriever can combine BM25 results with vector-search results to utilize keyword matching [1].",
+      "retrieved_chunks": 5,
+      "metrics": {
+        "answer_relevancy": {
+          "score": 1.0,
+          "passed": true,
+          "reason": "The score is 1.00 because the output directly and accurately addresses the input without containing any irrelevant statements. Great job!"
+        },
+        "faithfulness": {
+          "score": 1.0,
+          "passed": true,
+          "reason": "The score is 1.00 because the actual output is completely faithful to the retrieval context with zero contradictions!"
+        },
+        "contextual_precision": {
+          "score": 1.0,
+          "passed": true,
+          "reason": "The score is 1.00 because all relevant retrieval context nodes are perfectly ranked at the top, with the first and second nodes correctly identifying that BM25 'is useful when exact words, technical terms, names, or identifiers matter,' successfully outranking the irrelevant nodes."
+        },
+        "contextual_recall": {
+          "score": 1.0,
+          "passed": true,
+          "reason": "The score is 1.00 because every part of the expected output is fully supported by the relevant information found across multiple nodes in the retrieval context!"
+        }
+      }
+    }
+  ]
+}
