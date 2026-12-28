@@ -1,21 +1,44 @@
 from app.config import CHUNK_SIZE, CHUNK_OVERLAP
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 
+# def split_text(text: str, chunk_size: int, overlap: int) -> list[str]:
+#     if overlap >= chunk_size:
+#         raise ValueError("overlap must be smaller than chunk_size")
+#     pieces = []
+#     start = 0
+#     while start < len(text):
+#         end = start + chunk_size
+
+#         if end < len(text):
+#             # Move the ending position to the previous space
+#             space = text.rfind(" ", start, end)
+#             if space > start:
+#                 end = space
+#         piece = text[start:end].strip()
+
+#         if piece:
+#             pieces.append(piece)
+
+#         if end >= len(text):
+#             break
+
+#         start = end - overlap
+
+#     return pieces
 
 def split_text(text: str, chunk_size: int, overlap: int) -> list[str]:
-    """Split one string into overlapping pieces of at most chunk_size characters."""
+
     if overlap >= chunk_size:
         raise ValueError("overlap must be smaller than chunk_size")
 
-    pieces = []
-    start = 0
-    while start < len(text):
-        piece = text[start:start + chunk_size].strip()
-        if piece:
-            pieces.append(piece)
-        if start + chunk_size >= len(text):
-            break  # we reached the end, avoid a tiny duplicate tail chunk
-        start += chunk_size - overlap
-    return pieces
+    splitter = RecursiveCharacterTextSplitter(
+        chunk_size=chunk_size,
+        chunk_overlap=overlap,
+        separators=["\n\n", "\n", " ", ""],
+        length_function=len
+    )
+
+    return splitter.split_text(text)
 
 
 def chunk_pages(pages: list[dict], chunk_size: int = CHUNK_SIZE,

@@ -1,0 +1,84 @@
+CHUNKING STRATEGY COMPARISON TEST DOCUMENT
+==========================================
+
+Purpose
+-------
+This document is designed to compare fixed-size character chunking with recursive character splitting. It contains headings, paragraphs, line breaks, lists, and longer sentences so that you can observe where each strategy creates chunk boundaries.
+
+SECTION 1: INTRODUCTION TO RAG
+------------------------------
+Retrieval-Augmented Generation, commonly known as RAG, combines information retrieval with text generation. Instead of asking a language model to answer a question using only the information stored in its parameters, a RAG application first searches an external knowledge source. It then provides relevant pieces of information to the language model as context.
+
+A typical RAG pipeline contains several stages. First, a user uploads a document. The application extracts text from the document and preserves useful metadata, such as the document name and page number. Next, the extracted text is divided into smaller chunks. The chunks are converted into embeddings and stored in a vector database. When a user asks a question, the application retrieves relevant chunks and passes them to the language model.
+
+SECTION 2: WHY CHUNKING MATTERS
+-------------------------------
+Chunking is important because documents can contain thousands of words, while retrieval systems usually work with smaller pieces of text. If a chunk is too large, it may contain several unrelated topics. If a chunk is too small, it may lose important context needed to understand an idea.
+
+Consider this example. A paragraph explains what machine learning is, describes how training data is used, and gives an example of a classification model. If the paragraph is split at an unsuitable position, the definition may be separated from its explanation. The retrieved chunk may then contain only part of the information needed to answer a user's question.
+
+Good chunking attempts to keep related information together while keeping each chunk within a practical size limit.
+
+SECTION 3: FIXED-SIZE CHARACTER CHUNKING
+----------------------------------------
+Fixed-size character chunking divides a text string according to a predefined number of characters. For example, a chunk size of 300 means that the splitter takes up to 300 characters for each chunk. If the overlap is 50, the next chunk reuses approximately 50 characters from the previous chunk.
+
+This strategy is straightforward and predictable. However, basic character slicing does not understand sentences, paragraphs, or meaning. It may split a word in the middle or separate a sentence from the explanation that follows it.
+
+For example, imagine that the chunk boundary occurs in the middle of the phrase "vector database". The first chunk might end with "vector data" and the next chunk might begin with "base". This is an undesirable boundary because the word has been divided into two pieces.
+
+SECTION 4: RECURSIVE CHARACTER SPLITTING
+----------------------------------------
+Recursive character splitting attempts to use more natural text boundaries. It tries a list of separators in a chosen order. A common separator order is:
+
+1. Double newline, which often represents a paragraph boundary.
+2. Single newline, which often represents a line boundary.
+3. A space, which helps keep words together.
+4. An empty separator, which allows splitting at the character level when necessary.
+
+The splitter first tries to divide the text using the preferred separator. If a resulting piece is still too large, it tries the next separator. It continues until the pieces fit within the configured chunk size or it reaches the final fallback separator.
+
+Recursive splitting is not the same as semantic chunking. It does not understand the meaning of a paragraph. It uses text structure and separator rules to choose boundaries.
+
+SECTION 5: A CONTINUOUS TECHNICAL EXPLANATION
+---------------------------------------------
+An embedding model converts a piece of text into a numerical vector. Texts with related meanings may have vectors that are close to one another in the embedding space. A vector database stores these vectors and supports similarity search. When a user submits a question, the application converts the question into an embedding and searches for chunks that are semantically similar to the question.
+
+A RAG application can also use keyword retrieval. BM25 is a ranking method that scores documents based on query terms and their frequency. Hybrid retrieval combines vector search with keyword search because the two approaches can find different kinds of relevant information. Reciprocal Rank Fusion can combine the ranked results from multiple retrieval methods into a single ranking.
+
+The quality of retrieval depends on several factors, including the document content, text extraction quality, chunk size, chunk overlap, embedding model, retrieval settings, and query wording. Changing the chunking strategy alone does not guarantee better answers. The application should be evaluated using the same questions and evaluation dataset before and after the change.
+
+SECTION 6: EXAMPLE LIST OF DOCUMENT METADATA
+--------------------------------------------
+A page extracted from a PDF may be represented using a dictionary with the following fields:
+
+- document_name: the original PDF filename
+- page_number: the page number where the text was found
+- text: the extracted text content
+
+After chunking, each chunk may contain:
+
+- chunk_id: a unique identifier for the chunk
+- document_name: the source document filename
+- page_number: the original page number
+- text: the chunk's text
+
+Keeping this metadata allows the RAG application to show citations. For example, an answer can identify the source document and the page from which the retrieved information came.
+
+SECTION 7: A LONG PARAGRAPH FOR BOUNDARY TESTING
+------------------------------------------------
+When a document contains a long paragraph without many line breaks, a recursive splitter may need to use smaller separators such as spaces to create chunks that fit the configured size. This is useful for testing because it shows how the splitter behaves when paragraph boundaries alone are not enough. The text below deliberately continues as one long paragraph. A document assistant should preserve complete words where possible, retain enough overlap to maintain context between neighbouring chunks, and avoid creating chunks that are much larger than the configured limit. It should also preserve the original page metadata so that citations remain accurate after the text has been divided into multiple chunks. This paragraph gives you a useful example for observing how different splitting strategies handle continuous text.
+
+SECTION 8: EVALUATION QUESTIONS
+-------------------------------
+Use the same chunk size and overlap for both strategies. Then inspect the resulting chunks and answer these questions:
+
+1. Does either strategy split a word in the middle?
+2. Does either strategy split a paragraph at a natural boundary?
+3. Are related sentences kept together?
+4. Is the overlap present between neighbouring chunks?
+5. Are the chunks within the configured maximum size?
+6. Which chunks would be more useful for answering a question about RAG retrieval?
+7. Which strategy produces better retrieval and answer-evaluation results on your project dataset?
+
+Remember: visual inspection is useful, but it is not enough to decide which strategy is better. Run both strategies against the same evaluation questions and compare retrieval quality, answer relevance, and faithfulness.
