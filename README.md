@@ -3,7 +3,8 @@
 Upload PDFs and ask questions about them. The assistant retrieves the most relevant passages, writes an answer using **only** those passages, and cites the **document name and page number**. A small LangGraph agent decides when to search, checks whether the retrieved text is good enough, rewrites the query and retries when it is not, and asks you to clarify when your question is too vague.
 
 
-![Chat with citations]!(screenshots/chat.png)(screenshots/chat2.png)
+![Chat Interface](screenshots/chat.png)
+![Chat Interface](screenshots/chat2.png)
 
 ## Features
 
