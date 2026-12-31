@@ -2,9 +2,8 @@
 
 Upload PDFs and ask questions about them. The assistant retrieves the most relevant passages, writes an answer using **only** those passages, and cites the **document name and page number**. A small LangGraph agent decides when to search, checks whether the retrieved text is good enough, rewrites the query and retries when it is not, and asks you to clarify when your question is too vague.
 
-A separate **Testing dashboard** evaluates the system's quality with DeepEval and a golden dataset.
 
-![Chat with citations](docs/screenshots/chat.png)
+![Chat with citations]!(screenshots/chat.png)(screenshots/chat2.png)
 
 ## Features
 
@@ -14,7 +13,7 @@ A separate **Testing dashboard** evaluates the system's quality with DeepEval an
 - **"Not found" handling**: if the documents don't contain the answer, the assistant says so instead of guessing
 - **LangGraph agent**: decides whether to retrieve, grades the retrieved context, and rewrites the query and retries once when the context is insufficient
 - **Human-in-the-Loop**: the agent pauses and asks a clarifying question when the question is ambiguous, then resumes where it stopped
-- **React interface** with two views: an Assistant for users, and a Testing dashboard for evaluation
+- **React interface**  Assistant for users
 - **RAG evaluation** with DeepEval (4 metrics) over a golden dataset, using Gemini as the judge
 - **Tests**: unit tests and integration tests with Pytest
 
@@ -117,7 +116,6 @@ Citations are a user-facing feature. Evaluation is a developer-facing test, and 
 |---|---|---|---|
 | [0.00] | [0.00] | [0.00] | [0.00] |
 
-![Testing dashboard](docs/screenshots/testing.png)
 
 ## Project structure
 
