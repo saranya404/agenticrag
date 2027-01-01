@@ -174,8 +174,21 @@ def ask_clarification(state: AgentState) -> dict:
     answer = interrupt({"type": "clarification", "message": state["clarifying_question"]})
     answer = str(answer).strip()
     new_question = f"{state['question']} ({answer})" if answer else state["question"]
-    return {"question": new_question, "search_query": new_question, "clarified": True}
+    
+    
+    history = state.get("history", []) + [
+        {"role": "assistant", "content": state["clarifying_question"]}
+    ]
+    if answer:
+        history = history + [{"role": "user", "content": answer}]
 
+    
+    return {
+        "question": new_question,
+        "search_query": new_question,
+        "clarified": True,
+        "history": history,
+    }
 
 
 def retrieve(state: AgentState) -> dict:
