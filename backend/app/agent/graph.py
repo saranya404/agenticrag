@@ -92,7 +92,9 @@ def receive_question(state: AgentState) -> dict:
     return {
         "search_query": state["question"].strip(),
         "retries": 0,
-        "history": history
+        "clarified": False,
+        "needs_clarification": False,
+        "history": history,
     }
 
 
