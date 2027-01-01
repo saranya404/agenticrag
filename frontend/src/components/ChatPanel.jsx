@@ -11,6 +11,19 @@ function loadHistory() {
   }
 }
 
+// threadid generation
+
+const THREAD_KEY = "chat-thread-id";
+
+function loadThreadId() {
+  let id = localStorage.getItem(THREAD_KEY);
+  if (!id) {
+    id = crypto.randomUUID();
+    localStorage.setItem(THREAD_KEY, id);
+  }
+  return id;
+}
+
 function Citations({ citations }) {
   if (!citations || citations.length === 0) return null;
   return (
@@ -63,6 +76,8 @@ export default function ChatPanel({ selectedDocuments }) {
   const [loading, setLoading] = useState(false);
   const bottomRef = useRef(null);
 
+  const [threadId, setThreadId] = useState(loadThreadId);
+
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -89,7 +104,7 @@ export default function ChatPanel({ selectedDocuments }) {
       const documents = selectedDocuments.length > 0 ? selectedDocuments : null;
       const result = pending
         ? await resumeChat(pending.threadId, text)
-        : await sendQuestion(text, documents);
+        : await sendQuestion(text, threadId, documents);
       showResult(result);
     } catch (error) {
       setPending(null);
@@ -100,6 +115,8 @@ export default function ChatPanel({ selectedDocuments }) {
   }
 
   function clearHistory() {
+    const newId = crypto.randomUUID();
+    setThreadId(newId);
     setMessages([]);
     setPending(null);
   }

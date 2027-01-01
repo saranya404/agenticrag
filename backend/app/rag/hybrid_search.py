@@ -1,6 +1,6 @@
 from app.rag.bm25_search import bm25_search
 from app.rag.vector_store import semantic_search
-
+from app.rag.reranker import rerank_chunks
 
 def reciprocal_rank_fusion(result_lists: list[list[dict]], k: int = 60) -> list[dict]:
     """Merge several ranked lists into one using Reciprocal Rank Fusion."""
@@ -17,8 +17,23 @@ def reciprocal_rank_fusion(result_lists: list[list[dict]], k: int = 60) -> list[
     return [{**c, "score": round(scores[c["chunk_id"]], 5)} for c in fused]
 
 
-def hybrid_search(query: str, top_k: int = 5, document_names: list[str] | None = None,
-                  candidates: int = 20) -> list[dict]:
+def hybrid_search(
+    query: str,
+    top_k: int = 5,
+    document_names: list[str] | None = None,
+    candidates: int = 20
+) -> list[dict]:
+
+    # 1. Vector search
     vector_hits = semantic_search(query, candidates, document_names)
+
+    # 2. Keyword search
     keyword_hits = bm25_search(query, candidates, document_names)
-    return reciprocal_rank_fusion([vector_hits, keyword_hits])[:top_k]
+
+    # 3. Combine results using RRF
+    fused_results = reciprocal_rank_fusion([vector_hits, keyword_hits])
+
+    # 4. Rerank the candidate chunks
+    reranked_results = rerank_chunks(query, fused_results, top_k)
+
+    return reranked_results

@@ -26,8 +26,8 @@ export function uploadDocument(file) {
   return request("/documents/upload", { method: "POST", body: form });
 }
 
-export const sendQuestion = (question, documentNames) =>
-  post("/chat", { question, document_names: documentNames });
+export const sendQuestion = (question, threadId, documentNames) =>
+  post("/chat", { question, thread_id: threadId, document_names: documentNames });
 
 export const resumeChat = (threadId, response) =>
   post("/chat/resume", { thread_id: threadId, response });

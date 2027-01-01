@@ -8,7 +8,9 @@ router = APIRouter(prefix="/chat", tags=["chat"])
 
 class ChatRequest(BaseModel):
     question: str
+    thread_id: str
     document_names: list[str] | None = None   # optional: limit to some documents
+    
 
 
 class ResumeRequest(BaseModel):
@@ -21,7 +23,11 @@ def chat(request: ChatRequest):
     if not request.question.strip():
         raise HTTPException(status_code=400, detail="Question cannot be empty.")
     try:
-        return run_agent(request.question, request.document_names)
+        return run_agent(
+            question=request.question,
+            thread_id=request.thread_id,
+            document_names=request.document_names, #Why keyword arguments in run_agent(question=..., thread_id=..., ...): naming each argument makes the "wrong slot" mistake impossible, even if someone later reorders the function's parameters
+        )
     except RuntimeError as error:
         raise HTTPException(status_code=500, detail=str(error))
     except Exception as error:

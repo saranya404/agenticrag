@@ -17,7 +17,7 @@ export default function App() {
           <h1 className="text-lg font-semibold">Document Assistant</h1>
           <nav className="flex gap-2">
             <button className={tabClass("user")} onClick={() => setView("user")}>Assistant</button>
-            <button className={tabClass("testing")} onClick={() => setView("testing")}>Testing</button>
+            {/* <button className={tabClass("testing")} onClick={() => setView("testing")}>Testing</button> */}
           </nav>
         </div>
       </header>

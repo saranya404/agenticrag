@@ -16,6 +16,9 @@ TOP_K = 5
 
 class AgentState(TypedDict, total=False):
     question: str
+    
+    history: list[dict] #for prev conversation messages
+    
     document_names: list[str] | None
     search_query: str            # the query used for retrieval (may be rewritten)
     needs_retrieval: bool
@@ -40,11 +43,34 @@ GRADER_INSTRUCTION = (
     "Reply with only YES or NO."
 )
 
+
 CLARIFY_INSTRUCTION = (
-    "You check whether a question about uploaded documents is too vague to search for. "
-    "If the question is clear enough, reply with only the word CLEAR. "
-    "If it is too vague, reply with ONE short clarifying question for the user."
+    "You are a question contextualization and ambiguity-checking assistant "
+    "for a document-based RAG chatbot.\n\n"
+
+    "You will receive:\n"
+    "1. Previous conversation history.\n"
+    "2. The user's latest question.\n\n"
+
+    "Follow these rules:\n"
+    "1. If the latest question is independent and clear, "
+    "return CLEAR.\n"
+
+    "2. If the latest question depends on previous messages "
+    "but its meaning can be understood from the conversation, "
+    "rewrite it as a standalone question using the conversation history.\n"
+
+    "3. If the question is too vague and its meaning cannot "
+    "be determined even with the conversation history, "
+    "ask ONE short clarifying question.\n\n"
+
+    "Do not answer the user's question.\n"
+    "Return only one of the following:\n"
+    "- CLEAR\n"
+    "- REWRITTEN: followed by the standalone question\n"
+    "- CLARIFY: followed by one short clarifying question."
 )
+
 VAGUE_WORDS = re.compile(r"\b(it|this|that|they|them|those|these)\b", re.IGNORECASE)
 
 
@@ -54,7 +80,20 @@ def looks_ambiguous(question: str) -> bool:
     return len(words) < 4 or (len(words) <= 6 and bool(VAGUE_WORDS.search(question)))
 
 def receive_question(state: AgentState) -> dict:
-    return {"search_query": state["question"].strip(), "retries": 0}
+    history = state.get("history", [])
+
+    history = history + [
+        {
+            "role": "user",
+            "content": state["question"]
+        }
+    ]
+
+    return {
+        "search_query": state["question"].strip(),
+        "retries": 0,
+        "history": history
+    }
 
 
 def decide_retrieval(state: AgentState) -> dict:
@@ -62,26 +101,74 @@ def decide_retrieval(state: AgentState) -> dict:
 
 
 def direct_reply(state: AgentState) -> dict:
+    answer = "Hello! Upload a PDF and ask me a question about it."
+    history = state.get("history", [])
+    history = history + [
+        {
+        "role": "assistant",
+        "content": answer
+        }
+    ]
     return {
-        "answer": "Hello! Upload a PDF and ask me a question about it.",
+        "answer": answer,
         "citations": [],
         "retrieved_context": [],
+        "history": history
     }
-    
+   
     
 def check_ambiguity(state: AgentState) -> dict:
     question = state["question"]
-    if state.get("clarified") or not looks_ambiguous(question):
-        return {"needs_clarification": False}
 
-    reply = call_gemini(f"QUESTION: {question}", CLARIFY_INSTRUCTION)
+    if state.get("clarified"):
+        return {"needs_clarification": False}
+    
+    history = state.get("history", [])
+    
+    prompt = (
+        f"PREVIOUS CONVERSATION:\n{history}\n\n"
+        f"LATEST QUESTION: {question}"
+    )
+
+    reply = call_gemini(
+        prompt,
+        CLARIFY_INSTRUCTION
+    ).strip()
+
     if reply.upper().startswith("CLEAR"):
         return {"needs_clarification": False}
-    return {"needs_clarification": True, "clarifying_question": reply}
 
+    # elif reply.upper().startswith("REWRITTEN:"):
+    #     rewritten_question = reply.split(":", 1)[1].strip()
+    #     return {
+    #         "needs_clarification": False,
+    #         "search_query": rewritten_question
+    #     }
+    
+    elif reply.upper().startswith("REWRITTEN:"):
+        standalone_question = reply.split(":", 1)[1].strip() or question
+        return {
+            "needs_clarification": False,
+            "question": standalone_question,        # every later node now sees the full question
+            "search_query": standalone_question,
+        }
+        
+    elif reply.upper().startswith("CLARIFY:"):
+        clarifying_question = reply.split(":", 1)[1].strip()
+        return {
+            "needs_clarification": True,
+            "clarifying_question": clarifying_question
+        }
+
+    return {
+        "needs_clarification": True,
+        "clarifying_question": "Could you please clarify your question?"
+    }
+
+# It implements Human-in-the-Loop (HITL) using LangGraph's interrupt() function.In simple terms, when the user's question is unclear,
+# the agent pauses, asks the user for clarification, waits for their response, and then continues processing.
 
 def ask_clarification(state: AgentState) -> dict:
-    # Nothing risky happens before interrupt(), because this node runs again on resume.
     answer = interrupt({"type": "clarification", "message": state["clarifying_question"]})
     answer = str(answer).strip()
     new_question = f"{state['question']} ({answer})" if answer else state["question"]
@@ -101,7 +188,7 @@ def grade_context(state: AgentState) -> dict:
 
     passages = "\n\n".join(c["text"] for c in chunks)
     prompt = (
-        f"QUESTION: {state['question']}\n\nPASSAGES:\n{passages}\n\n"
+        f"QUESTION: {state['search_query']}\n\nPASSAGES:\n{passages}\n\n"
         "Do the passages contain enough information to answer the question? "
         "Reply with only YES or NO."
     )
@@ -120,7 +207,18 @@ def rewrite_query(state: AgentState) -> dict:
 
 
 def generate(state: AgentState) -> dict:
-    return finish_answer(state["question"], state["chunks"])
+    result = finish_answer(state["search_query"], state["chunks"])
+    history = state.get("history", [])
+    history = history + [
+        {
+            "role": "assistant",
+            "content": result["answer"]
+        }
+    ]
+    return {
+        **result,
+        "history": history
+    }
 
 
 
@@ -152,11 +250,16 @@ def build_agent():
     graph.add_node("generate", generate)
 
     graph.add_edge(START, "receive_question")
-    graph.add_edge("receive_question", "decide_retrieval")
+    graph.add_edge("receive_question", "decide_retrieval") #Whenever receive_question finishes, execution moves to decide_retrieval
+    #It decides which node should execute next based on a condition.
     graph.add_conditional_edges("decide_retrieval", route_after_decide,
                                 {"check_ambiguity": "check_ambiguity", "direct_reply": "direct_reply"})
-    graph.add_conditional_edges("check_ambiguity", route_after_ambiguity,
-                                {"ask_clarification": "ask_clarification", "retrieve": "retrieve"})
+    graph.add_conditional_edges("check_ambiguity",
+                                route_after_ambiguity,
+                                {
+                                    "ask_clarification": "ask_clarification", 
+                                    "retrieve": "retrieve"
+                                })
     graph.add_edge("ask_clarification", "retrieve")
     graph.add_edge("retrieve", "grade_context")
     graph.add_conditional_edges("grade_context", route_after_grade,
@@ -180,7 +283,7 @@ def package_result(config: dict) -> dict:
         request = snapshot.tasks[0].interrupts[0].value
         return {"status": "needs_input", "thread_id": thread_id, "request": request}
 
-    values = snapshot.values
+    values = snapshot.values #simply assigns the saved state dictionary to the variable values.
     return {
         "status": "completed",
         "thread_id": thread_id,
@@ -191,16 +294,33 @@ def package_result(config: dict) -> dict:
     }
 
 
-def run_agent(question: str, document_names: list[str] | None = None) -> dict:
-    config = {"configurable": {"thread_id": str(uuid.uuid4())}}
-    agent.invoke({"question": question, "document_names": document_names}, config)
+def run_agent(
+    question: str,
+    thread_id: str,
+    document_names: list[str] | None = None
+) -> dict:
+
+    config = {"configurable": {"thread_id": thread_id}}
+
+    agent.invoke(
+        {
+            "question": question,
+            "document_names": document_names
+        },
+        config
+    )
+
     return package_result(config)
 
 
 def resume_agent(thread_id: str, response: str) -> dict:
-    config = {"configurable": {"thread_id": thread_id}}
+    config = {"configurable": {"thread_id": thread_id}} #This identifies the previously paused graph execution.
     if not agent.get_state(config).next:
         raise ValueError("Nothing to resume for this thread (it finished, or the server restarted).")
-    agent.invoke(Command(resume=response), config)
+    agent.invoke(Command(resume=response), config) #resume a previously paused LangGraph workflow
     return package_result(config)
 
+# - agent.invoke() – Executes the graph.
+# - Command() – Sends a command to LangGraph.
+# - resume=response – Provides the human's response to the interrupted node.
+# - config – Identifies which graph execution should resume.

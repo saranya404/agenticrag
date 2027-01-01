@@ -25,3 +25,4 @@ frontend/dist/
 .deepeval/
 .deepeval_telemetry.txt
 backend/evaluation/golden_dataset_draft.json
+.tests/
