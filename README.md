@@ -1,10 +1,12 @@
 # Agentic RAG: Intelligent Document Assistant
 
-Upload PDFs and ask questions about them. The assistant retrieves the most relevant passages, writes an answer using **only** those passages, and cites the **document name and page number**. A small LangGraph agent decides when to search, checks whether the retrieved text is good enough, rewrites the query and retries when it is not, and asks you to clarify when your question is too vague.
+Upload PDFs and have a conversation about them. The assistant retrieves the most relevant passages, writes an answer using **only** those passages, and cites the **document name and page number**. A LangGraph agent remembers the conversation, turns follow-up questions such as "compare both" into standalone questions, checks whether the retrieved text is good enough, retries with a rewritten query when it is not, and asks you to clarify when a question is too vague.
+
 
 
 ![Chat Interface](screenshots/chat.png)
 ![Chat Interface](screenshots/chat2.png)
+
 
 ## Features
 
@@ -12,11 +14,13 @@ Upload PDFs and ask questions about them. The assistant retrieves the most relev
 - **Hybrid retrieval**: semantic vector search plus BM25 keyword search, merged with Reciprocal Rank Fusion
 - **Grounded answers** from Gemini, with **document and page citations** taken from stored metadata, never from the model's own words
 - **"Not found" handling**: if the documents don't contain the answer, the assistant says so instead of guessing
+- **Conversation memory**: each conversation has a thread ID, and LangGraph's checkpointer keeps its history
+- **Follow-up understanding**: a question like "compare both" is rewritten into a standalone question using the conversation history
 - **LangGraph agent**: decides whether to retrieve, grades the retrieved context, and rewrites the query and retries once when the context is insufficient
-- **Human-in-the-Loop**: the agent pauses and asks a clarifying question when the question is ambiguous, then resumes where it stopped
-- **React interface**  Assistant for users
+- **Human-in-the-Loop**: the agent pauses and asks a clarifying question when a question is too vague, then resumes where it stopped
+- **React interface** with upload, document selection, chat, expandable citations, and saved chat history
 - **RAG evaluation** with DeepEval (4 metrics) over a golden dataset, using Gemini as the judge
-- **Tests**: unit tests and integration tests with Pytest
+- **Tests**: unit and integration tests with Pytest, plus an end-to-end smoke test
 
 ## Tech stack
 
@@ -27,7 +31,7 @@ Upload PDFs and ask questions about them. The assistant retrieves the most relev
 | Embeddings | Sentence Transformers (`all-MiniLM-L6-v2`, 384 dimensions) |
 | Vector database | ChromaDB (cosine similarity) |
 | Keyword search | BM25 (`rank-bm25`) |
-| Agent orchestration | LangGraph |
+| Agent orchestration and memory | LangGraph (checkpointer, `interrupt` and resume) |
 | Evaluation | DeepEval, golden dataset, Pytest |
 | Frontend | React, Vite, Tailwind CSS |
 
@@ -35,17 +39,16 @@ Upload PDFs and ask questions about them. The assistant retrieves the most relev
 
 ```mermaid
 flowchart LR
-    UI["React + Vite + Tailwind"] -->|HTTP and JSON| API["FastAPI"]
+    UI["React + Vite + Tailwind"] -->|HTTP and JSON, thread_id| API["FastAPI"]
     API --> UP["Upload pipeline"]
     UP --> PDF["pypdf: text per page"] --> CH["Chunker"] --> EMB["Sentence Transformers"] --> DB[("ChromaDB")]
-    API --> AG["LangGraph agent"]
+    API --> AG["LangGraph agent with checkpointer"]
     AG --> HS["Hybrid search"]
     HS --> VS["Vector search"] --> DB
     HS --> BM["BM25 search"] --> DB
     HS --> RRF["Reciprocal Rank Fusion"]
     AG --> GEM["Gemini API"]
-    API --> EV["DeepEval runner"]
-    EV --> AG
+    EV["DeepEval runner (command line)"] --> AG
     EV --> GEM
 ```
 
@@ -71,36 +74,45 @@ Their scores are on different scales, so we don't add them. **Reciprocal Rank Fu
 
 ```mermaid
 flowchart TD
-    A["receive question"] --> B{"needs documents?"}
+    A["receive question, add it to the history"] --> B{"needs documents?"}
     B -->|greeting| Z["direct reply"]
-    B -->|yes| C{"question clear?"}
-    C -->|vague| D[/"ask the user to clarify (graph pauses)"/]
-    D --> E["retrieve"]
-    C -->|clear| E
+    B -->|yes| C{"check the question against the history"}
+    C -->|clear| E["retrieve"]
+    C -->|follow-up| R["rewrite as a standalone question"] --> E
+    C -->|still vague| D[/"ask the user to clarify (graph pauses)"/]
+    D --> E
     E --> F{"context sufficient?"}
-    F -->|yes| G["generate answer with citations"]
-    F -->|no, first try| H["rewrite query"] --> E
+    F -->|yes| G["generate answer with citations, add it to the history"]
+    F -->|no, first try| H["rewrite the search query"] --> E
     F -->|no, already retried| G
 ```
 
-- **State** is a shared dictionary passed through the graph (question, retrieved chunks, retry count, answer, and so on).
+- **State** is a shared dictionary passed through the graph (question, history, retrieved chunks, retry count, answer, and so on).
 - **Nodes** are plain Python functions that return the state keys they change.
 - **Conditional edges** are routing functions that read the state and pick the next node.
-- The retry loop is capped at **one** retry (`retries` counter), so it can never run forever.
+- The retry loop is capped at **one** retry, so it can never run forever.
+- **Per-turn versus per-conversation state:** flags such as `retries` and `clarified` are reset at the start of every question, while `history` lives for the whole conversation.
+
+## Conversation memory
+
+- The frontend creates a random **thread ID** for each conversation and sends it with every question. It is stored in the browser, so a page refresh continues the same conversation, and "Clear history" starts a new one.
+- LangGraph's checkpointer saves the graph state under that thread ID after every step. The `history` list holds the latest 20 messages, and the last 6 are shown to Gemini when it checks a question.
+- A cheap rule skips the extra Gemini call for a clear first question. Every later question in a conversation is checked against the history, so follow-ups work.
+- Different thread IDs never share memory.
 
 ## Human-in-the-Loop
 
-A cheap rule flags suspicious questions (very short, or short with vague words such as "it" or "this"). Only those are sent to Gemini, which replies `CLEAR` or writes one specific clarifying question. If clarification is needed, the node calls LangGraph's `interrupt()`:
+If a question is too vague even with the conversation history, the agent calls LangGraph's `interrupt()`:
 
 1. The API returns `{"status": "needs_input", "thread_id": ..., "request": {...}}`.
-2. The user answers in the chat, which calls `POST /chat/resume` with the `thread_id`.
+2. The user answers in the chat, which calls `POST /chat/resume` with the same `thread_id`.
 3. The graph resumes from its saved checkpoint and finishes the run.
 
-Normal, clear questions never pause. The agent asks at most once per question.
+Clear questions never pause, and the agent asks at most once per question. While a thread is waiting for an answer, a new question on that thread gets an HTTP 409 response that repeats the pending question. The frontend saves the waiting state, so it survives a page refresh.
 
 ## Evaluation with DeepEval
 
-The evaluation runs every question of the **golden dataset** (`backend/evaluation/golden_dataset.json`, [N] cases written from `sample_docs/sample.pdf`, each with a question, expected answer, and reference context) through the real agent, then scores it with an LLM judge (Gemini).
+The evaluation runs every question of the **golden dataset** (`backend/evaluation/golden_dataset.json`, [N] cases written from `sample_docs/rag_test_document.pdf`, each with a question, expected answer, and reference context) through the real agent, using a fresh conversation per case, then scores the results with an LLM judge (Gemini).
 
 | Metric | What it measures | Tests |
 |---|---|---|
@@ -109,7 +121,7 @@ The evaluation runs every question of the **golden dataset** (`backend/evaluatio
 | Contextual Precision | Are the useful chunks ranked near the top? | Retriever |
 | Contextual Recall | Did retrieval bring back everything needed for the expected answer? | Retriever |
 
-Citations are a user-facing feature. Evaluation is a developer-facing test, and its scores appear only in the Testing dashboard.
+Citations are a user-facing feature. Evaluation is a developer-facing test, and its scores never appear in the chat.
 
 **Latest results** ([date], [N] test cases, pass threshold 0.5):
 
@@ -117,6 +129,7 @@ Citations are a user-facing feature. Evaluation is a developer-facing test, and 
 |---|---|---|---|
 | [0.00] | [0.00] | [0.00] | [0.00] |
 
+The full report is saved to `backend/evaluation/results/latest.json`.
 
 ## Project structure
 
@@ -126,14 +139,16 @@ agentic-rag/
 │   ├── app/
 │   │   ├── main.py            # FastAPI app, CORS, routers
 │   │   ├── config.py          # settings from .env
-│   │   ├── api/               # documents, chat, evaluation endpoints
+│   │   ├── api/               # documents and chat endpoints
 │   │   ├── rag/               # pdf_loader, chunker, embedder, vector_store,
 │   │   │                      # bm25_search, hybrid_search, llm, generator
-│   │   └── agent/graph.py     # LangGraph workflow
+│   │   └── agent/graph.py     # LangGraph workflow, memory, pause and resume
 │   ├── evaluation/            # golden dataset, DeepEval runner, Gemini judge
+│   ├── tests/                 # unit and integration tests
+│   ├── smoke_test.py          # end-to-end check against a running server
 │   └── requirements.txt
 ├── frontend/                  # React + Vite + Tailwind
-├── sample_docs/sample.pdf
+├── sample_docs/rag_test_document.pdf
 ├── docs/screenshots/
 ├── .env.example
 └── README.md
@@ -185,13 +200,13 @@ cd frontend
 npm run dev
 ```
 
-Open http://localhost:5173, upload `sample_docs/sample.pdf`, and start asking.
+Open http://localhost:5173, upload `sample_docs/rag_test_document.pdf`, and start asking.
 
 **Run the tests:**
 ```bash
 cd backend
 python -m pytest                 # unit and integration tests, no API key needed
-python smoke_test.py "a question your PDF can answer"   # real end-to-end run (server must be running)
+python smoke_test.py "What is deep learning?"   # real end-to-end run (server must be running)
 ```
 
 **Run the evaluation** (uses many Gemini calls, so start with a few cases):
@@ -200,7 +215,6 @@ cd backend
 python -m evaluation.run_evaluation 3      # 3 cases
 python -m evaluation.run_evaluation        # all cases
 ```
-Or use the **Testing** tab in the app.
 
 ## API overview
 
@@ -210,30 +224,28 @@ Or use the **Testing** tab in the app.
 | POST | `/documents/upload` | Upload and index a PDF |
 | GET | `/documents` | List uploaded documents |
 | GET | `/documents/search?query=&top_k=&mode=` | Inspect retrieval (`vector`, `bm25`, or `hybrid`) |
-| POST | `/chat` | Ask a question. Returns `completed` (answer and citations) or `needs_input` (clarification) |
-| POST | `/chat/resume` | Answer a clarification and continue |
-| POST | `/evaluation/run` | Start an evaluation in the background |
-| GET | `/evaluation/status` | Progress of the running evaluation |
-| GET | `/evaluation/latest` | Latest evaluation report |
+| POST | `/chat` | Ask a question (`question`, `thread_id`, optional `document_names`). Returns `completed` (answer and citations) or `needs_input` (clarification). Returns 409 if the thread is waiting for an answer |
+| POST | `/chat/resume` | Answer a clarification (`thread_id`, `response`) and continue |
 
 ## Example questions
 
-Replace these with questions your sample PDF can answer:
+The sample document is a short three-page test PDF about artificial intelligence and retrieval-augmented generation.
 
-- "[A direct factual question, e.g. How many days do customers have to return an item?]"
-- "[A paraphrased question using different words than the PDF]"
-- "[A question with an exact term, name, or number, to show BM25 at work]"
-- "[A question the document cannot answer, to show the "not found" behaviour]"
+- "What is deep learning?" (a direct factual question)
+- "What is machine learning?" followed by **"compare both"** (a follow-up that only makes sense with the conversation)
+- "How does BM25 differ from vector search?" (a question that combines several passages)
+- "Who won the 2018 World Cup?" (not in the document, so the assistant says it could not find it)
 - "tell me more" (too vague, so the assistant asks you to clarify)
 
 ## Limitations
 
 - **Text PDFs only.** Scanned or image-only PDFs have no extractable text, and there is no OCR.
 - **Simple chunking.** Fixed-size character chunks can split a sentence or an idea. Chunks never cross pages.
-- **No conversation memory in retrieval.** Each question is answered independently, so follow-up questions need to be self-contained. Chat history is stored in the browser only.
+- **Memory lives in RAM.** Conversation history and paused clarifications are lost when the server restarts, and old conversations are never expired. A database-backed checkpointer would fix this.
+- **Bounded memory.** Only the latest 20 messages are kept per conversation, and only the last 6 are used to understand a follow-up.
+- **Extra LLM calls.** Follow-up questions cost one more Gemini call for contextualization, and a normal question costs two calls (grading and answering).
+- **Ambiguity detection is heuristic.** A cheap rule for the first question plus one LLM check, so it can miss vague questions or ask unnecessarily.
 - **BM25 index is rebuilt per query.** Fine for a few thousand chunks, but it would need caching at scale.
-- **Paused conversations live in memory.** A clarification waiting for a reply is lost if the server restarts. A database-backed LangGraph checkpointer would fix this.
-- **Ambiguity detection is heuristic.** A cheap rule plus one LLM check, so it can miss vague questions or ask unnecessarily.
 - **LLM-as-judge caveats.** The same Gemini model writes and judges answers, which can inflate scores, and scores vary a little between runs. Evaluation also uses many API calls.
 - **Single user.** No authentication; all uploaded documents are shared, and there is no delete button.
 
@@ -241,9 +253,11 @@ Replace these with questions your sample PDF can answer:
 
 - **Document comparison** across several PDFs (retrieve separately per document, then compare).
 - **MCP server** exposing `search_documents` and `summarize_document` as tools.
-- Database-backed checkpointer, OCR, conversation memory.
+- Database-backed checkpointer with expiry, OCR, streaming answers, a reranker.
 
+## License
 
+[MIT / your choice]
 ## Screenshots
 
 ### Assistant – Chat with citations
