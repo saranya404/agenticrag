@@ -124,28 +124,23 @@ def check_ambiguity(state: AgentState) -> dict:
 
     if state.get("clarified"):
         return {"needs_clarification": False}
-    
-    history = state.get("history", [])
-    
+
+    # receive_question already added the latest question as the last history item,
+    # so "previous" means everything before it.
+    previous = state.get("history", [])[:-1]
+
+    if not previous and not looks_ambiguous(question):
+        return {"needs_clarification": False}   # fresh conversation, clear question: skip Gemini
+
     prompt = (
-        f"PREVIOUS CONVERSATION:\n{history}\n\n"
+        f"PREVIOUS CONVERSATION:\n{format_history(previous) or '(none)'}\n\n"
         f"LATEST QUESTION: {question}"
     )
-
-    reply = call_gemini(
-        prompt,
-        CLARIFY_INSTRUCTION
-    ).strip()
+    reply = call_gemini(prompt, CLARIFY_INSTRUCTION).strip()
 
     if reply.upper().startswith("CLEAR"):
         return {"needs_clarification": False}
-
-    # elif reply.upper().startswith("REWRITTEN:"):
-    #     rewritten_question = reply.split(":", 1)[1].strip()
-    #     return {
-    #         "needs_clarification": False,
-    #         "search_query": rewritten_question
-    #     }
+    
     
     elif reply.upper().startswith("REWRITTEN:"):
         standalone_question = reply.split(":", 1)[1].strip() or question
@@ -249,6 +244,18 @@ def route_after_grade(state: AgentState) -> str:
     if state["is_sufficient"] or state["retries"] >= MAX_RETRIES:
         return "generate"
     return "rewrite_query"
+
+CITATION_MARKS = re.compile(r"\s*\[\d+(?:\s*,\s*\d+)*\]")
+
+
+def format_history(history: list[dict], limit: int = 6) -> str:
+    """Turn the last few messages into readable lines for the prompt."""
+    lines = []
+    for message in history[-limit:]:
+        text = CITATION_MARKS.sub("", message["content"])[:300]   # drop [1] markers, shorten
+        speaker = "User" if message["role"] == "user" else "Assistant"
+        lines.append(f"{speaker}: {text}")
+    return "\n".join(lines)
 
 
 def build_agent():
