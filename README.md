@@ -255,9 +255,7 @@ The sample document is a short three-page test PDF about artificial intelligence
 - **MCP server** exposing `search_documents` and `summarize_document` as tools.
 - Database-backed checkpointer with expiry, OCR, streaming answers, a reranker.
 
-## License
 
-[MIT / your choice]
 ## Screenshots
 
 ### Assistant – Chat with citations
